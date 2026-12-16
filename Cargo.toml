@@ -2,6 +2,7 @@
 resolver = "3"
 members = ["crates/*", "bench/fortitude-bench"]
 default-members = ["crates/*"]
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.2.0"
@@ -64,6 +65,10 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 uuid = { version = "1.29.0", features = ["v4"] }
 walkdir = "2.5.0"
+
+# The published crate contains CharLS 2.4.2, not 2.4.5: see vendor/charls-sys/README.md.
+[patch.crates-io]
+charls-sys = { path = "vendor/charls-sys" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -1,0 +1,39 @@
+[package]
+authors = ["Douglas Yau <dy@coradoya.com>"]
+build = "build.rs"
+description = "Bindings for charls"
+edition = "2021"
+keywords = ["charls", "libcharls", "image", "jpegls"]
+homepage = "https://github.com/coradoya/charls-sys"
+repository = "https://github.com/coradoya/charls-sys"
+license = "MIT"
+links = "charls"
+name = "charls-sys"
+readme = "README.md"
+version = "2.4.6+charls.2.4.5"
+include = [
+    "LICENSE.md",
+    "README.md",
+    "build.rs",
+    "wrapper.h",
+    "src",
+    "charls/LICENSE.md",
+    "charls/CMakeLists.txt",
+    "charls/CMakePresets.json",
+    "charls/CharLS.sln",
+    "charls/CharLS.sln.properties",
+    "charls/include",
+    "charls/src",
+]
+
+[dependencies]
+link-cplusplus = "1.0"
+
+[build-dependencies]
+cmake = "0.1"
+vcpkg = { version = "0.2.15", optional = true }
+
+[features]
+default = []
+static = []
+vcpkg = ["dep:vcpkg"]

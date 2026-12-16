@@ -10,6 +10,7 @@
 | `crates/fortitude-dimse` | DIMSE SCP: C-ECHO, C-STORE, C-FIND, C-MOVE, C-GET; SCU of the modalities: C-ECHO, C-FIND, C-MOVE, C-STORE |
 | `crates/fortitude` | Server binary: configuration, logging, wiring, web explorer (`ui/`) |
 | `bench/` | Load generator, Orthanc baselines, results |
+| `vendor/charls-sys` | Bindings of CharLS (JPEG-LS) with its version 2.4.5, instead of the crate of crates.io |
 
 ## Building
 

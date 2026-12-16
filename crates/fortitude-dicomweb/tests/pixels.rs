@@ -144,6 +144,79 @@ async fn jpeg_ls_near_lossless() {
     assert_full_range(&rendered(&app, &instance).await);
 }
 
+/// The status of the frame 1 of an 8-bit JPEG-LS image, decoded then rendered.
+async fn jpeg_ls_statuses(samples_per_pixel: u16, mut codestream: Vec<u8>) -> [StatusCode; 2] {
+    if codestream.len() % 2 == 1 {
+        codestream.push(0);
+    }
+    let instance = image(
+        "3.1.1.1",
+        JPEG_LS_NEAR_LOSSLESS,
+        &[(tags::SAMPLES_PER_PIXEL, samples_per_pixel)],
+        encapsulated(vec![codestream]),
+    );
+    let app = stored(&[&instance]).await;
+    let frame = format!("{}/frames/1", path(&instance));
+    [
+        app.get(&frame, DECODED).await.status,
+        app.get(&format!("{frame}/rendered"), "image/png")
+            .await
+            .status,
+    ]
+}
+
+/// CharLS before 2.4.5 writes past the end of the image (GHSA-vx55-856r-qqxw).
+#[tokio::test]
+async fn jpeg_ls_scan_changing_the_interleave_mode() {
+    // One scan per component, as interleave mode none.
+    let mut codestream = charls::CharLS::default()
+        .encode(
+            charls::FrameInfo {
+                width: COLUMNS.into(),
+                height: ROWS.into(),
+                bits_per_sample: 8,
+                component_count: 3,
+            },
+            0,
+            &[0; 3 * PIXELS],
+        )
+        .expect("JPEG-LS encoding");
+    let scans: Vec<usize> = (0..codestream.len() - 1)
+        .filter(|&i| codestream[i..i + 2] == [0xFF, 0xDA])
+        .collect();
+    assert_eq!(scans.len(), 3);
+    assert_eq!(
+        jpeg_ls_statuses(3, codestream.clone()).await,
+        [StatusCode::OK; 2]
+    );
+    // Marker, length (2 bytes), component count, component (2 bytes), NEAR, interleave mode.
+    let interleave_mode = &mut codestream[scans[2] + 8];
+    assert_eq!(*interleave_mode, 0);
+    *interleave_mode = 2;
+    assert_eq!(
+        jpeg_ls_statuses(3, codestream).await,
+        [StatusCode::NOT_ACCEPTABLE; 2]
+    );
+}
+
+/// CharLS before 2.4.4 reads out of bounds (GHSA-mqrg-gfc8-73ff).
+#[tokio::test]
+async fn jpeg_ls_oversize_width() {
+    let mut codestream = vec![0xFF, 0xD8];
+    // LSE, oversize image dimensions: height 1, width 2^32 - 4.
+    codestream.extend([0xFF, 0xF8, 0, 12, 4, 4, 0, 0, 0, 1, 0xFF, 0xFF, 0xFF, 0xFC]);
+    // SOF55: 8 bits, dimensions of the LSE segment, 1 component.
+    codestream.extend([0xFF, 0xF7, 0, 11, 8, 0, 0, 0, 0, 1, 1, 0x11, 0]);
+    // SOS, and its scan.
+    codestream.extend([0xFF, 0xDA, 0, 8, 1, 1, 0, 0, 0, 0]);
+    codestream.extend([0; 64]);
+    codestream.extend([0xFF, 0xD9]);
+    assert_eq!(
+        jpeg_ls_statuses(1, codestream).await,
+        [StatusCode::NOT_ACCEPTABLE; 2]
+    );
+}
+
 #[tokio::test]
 async fn big_endian() {
     let values: Vec<u16> = (0..PIXELS as u16).map(|i| i * 1000 + 1).collect();
