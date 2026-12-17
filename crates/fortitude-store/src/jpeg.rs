@@ -15,7 +15,7 @@ const ZIGZAG: [usize; 64] = [
 
 /// Most samples (all components, before upsampling) a frame may hold: 512 MiB of 16-bit
 /// samples, far above any DICOM image, against frame headers announcing absurd dimensions.
-const MAX_SAMPLES: usize = 1 << 28;
+pub(crate) const MAX_SAMPLES: usize = 1 << 28;
 
 /// A decoded image.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -4,6 +4,7 @@
 
 pub mod convert;
 pub mod files;
+mod frame_size;
 pub mod imaging;
 pub mod index;
 pub mod ingest;

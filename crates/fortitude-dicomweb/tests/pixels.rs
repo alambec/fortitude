@@ -217,6 +217,166 @@ async fn jpeg_ls_oversize_width() {
     );
 }
 
+/// A JPEG stream of 8-bit samples: its tables, frame header (`sof`) and the start of a scan.
+fn jpeg_stream(sof: u8, columns: u16, rows: u16, components: u8) -> Vec<u8> {
+    let mut stream = vec![0xFF, 0xD8, 0xFF, 0xDB, 0, 67, 0];
+    stream.extend([1; 64]);
+    for table in [0, 0x10] {
+        stream.extend([0xFF, 0xC4, 0, 20, table, 1]);
+        stream.extend([0; 16]);
+    }
+    stream.extend([0xFF, sof, 0, 8 + 3 * components, 8]);
+    stream.extend([rows.to_be_bytes(), columns.to_be_bytes()].concat());
+    stream.push(components);
+    stream.extend((1..=components).flat_map(|i| [i, 0x11, 0]));
+    stream.extend([0xFF, 0xDA, 0, 6 + 2 * components, components]);
+    stream.extend((1..=components).flat_map(|i| [i, 0]));
+    stream.extend([0, if sof == 0xC2 { 0 } else { 63 }, 0]);
+    stream.extend([0; 64]);
+    stream.extend([0xFF, 0xD9]);
+    stream
+}
+
+/// A JPEG 2000 codestream of one tile and 8-bit samples.
+fn jpeg_2000_stream(size: u32, components: u16) -> Vec<u8> {
+    let mut stream = vec![0xFF, 0x4F, 0xFF, 0x51];
+    stream.extend((38 + 3 * components).to_be_bytes());
+    stream.extend([0, 0]);
+    for value in [size, size, 0, 0, size, size, 0, 0] {
+        stream.extend(value.to_be_bytes());
+    }
+    stream.extend(components.to_be_bytes());
+    stream.extend([7, 1, 1].repeat(components.into()));
+    stream.extend([0xFF, 0x52, 0, 12, 0, 0, 0, 1, 0, 0, 4, 4, 0, 1]);
+    stream.extend([0xFF, 0x5C, 0, 4, 0x40, 0x40]);
+    stream.extend([0xFF, 0x90, 0, 10, 0, 0, 0, 0, 0, 78, 0, 1, 0xFF, 0x93]);
+    stream.extend([0; 64]);
+    stream.extend([0xFF, 0xD9]);
+    stream
+}
+
+/// Small files asking for huge images are refused before the decoders allocate them: the
+/// failed allocation, or the lack of memory, would stop the process.
+#[tokio::test]
+async fn frames_larger_than_announced() {
+    // SOF55: 65535x65535 pixels, 16 bits, 255 components; then SOS.
+    let mut jpeg_ls = vec![
+        0xFF, 0xD8, 0xFF, 0xF7, 3, 5, 16, 0xFF, 0xFF, 0xFF, 0xFF, 255,
+    ];
+    jpeg_ls.extend((1..=255).flat_map(|i| [i, 0x11, 0]));
+    jpeg_ls.extend([0xFF, 0xDA, 0, 8, 1, 1, 0, 0, 0, 0]);
+    jpeg_ls.extend([0; 64]);
+    // The codestream in a box of a JP2 file.
+    let mut jp2 = b"\0\0\0\x0CjP  \r\n\x87\n\0\0\0\0jp2c".to_vec();
+    jp2.extend(jpeg_2000_stream(60000, 4));
+    // Stored in fragments, the frame header being in the second one.
+    let split = |mut stream: Vec<u8>, at| {
+        let rest = stream.split_off(at);
+        vec![stream, rest]
+    };
+    let mut deflated = flate2::write::DeflateEncoder::new(Vec::new(), Default::default());
+    std::io::Write::write_all(&mut deflated, &[0; 1 << 20]).unwrap();
+    let cases = [
+        ("1.2.840.10008.1.2.4.80", vec![jpeg_ls]),
+        (
+            "1.2.840.10008.1.2.4.50",
+            vec![jpeg_stream(0xC0, 65500, 65500, 4)],
+        ),
+        (
+            "1.2.840.10008.1.2.4.50",
+            split(jpeg_stream(0xC2, 65500, 65500, 4), 10),
+        ),
+        (
+            "1.2.840.10008.1.2.4.70",
+            vec![jpeg_stream(0xC3, 65500, 65500, 4)],
+        ),
+        ("1.2.840.10008.1.2.4.90", vec![jpeg_2000_stream(60000, 4)]),
+        ("1.2.840.10008.1.2.4.91", vec![jp2]),
+        (
+            "1.2.840.10008.1.2.4.201",
+            split(jpeg_2000_stream(60000, 4), 2),
+        ),
+        ("1.2.840.10008.1.2.8.1", vec![deflated.finish().unwrap()]),
+    ];
+    for (transfer_syntax, mut fragments) in cases {
+        for fragment in &mut fragments {
+            if fragment.len() % 2 == 1 {
+                fragment.push(0);
+            }
+        }
+        let instance = image(
+            "3.1.1.1",
+            transfer_syntax,
+            &[(tags::SAMPLES_PER_PIXEL, 1)],
+            encapsulated(fragments),
+        );
+        assert_refused(&instance, &["/frames/1", "/frames/1/rendered", ""]).await;
+    }
+}
+
+/// As above, with attributes describing a huge image.
+#[tokio::test]
+async fn attributes_of_huge_images() {
+    // 12 segments of 32-bit RGB samples.
+    let mut rle = vec![0; 64];
+    rle[0] = 12;
+    rle.iter_mut()
+        .skip(4)
+        .step_by(4)
+        .take(12)
+        .for_each(|offset| *offset = 64);
+    rle.extend([0; 8]);
+    let mut attributes = bits(32, false).to_vec();
+    attributes.push((tags::SAMPLES_PER_PIXEL, 3));
+    let frame = image(
+        "3.1.1.1",
+        RLE_LOSSLESS,
+        &attributes,
+        encapsulated(vec![rle]),
+    )
+    .with(|i| {
+        i.rows = u16::MAX;
+        i.columns = u16::MAX;
+    });
+    assert_refused(&frame, &["/frames/1", "/frames/1/rendered", ""]).await;
+    // One frame stored, 8000 announced.
+    let frames = image(
+        "3.1.1.1",
+        "1.2.840.10008.1.2.4.50",
+        &[],
+        encapsulated(vec![jpeg_stream(0xC0, 1000, 1000, 1)]),
+    )
+    .with(|i| {
+        i.rows = 1000;
+        i.columns = 1000;
+        i.frames = 8000;
+    });
+    assert_refused(&frames, &[""]).await;
+}
+
+/// `instance` is stored, but the resources at `paths` cannot be decoded.
+async fn assert_refused(instance: &Instance, paths: &[&str]) {
+    let app = stored(&[instance]).await;
+    for resource in paths {
+        let accept = match *resource {
+            "/frames/1" => DECODED,
+            "/frames/1/rendered" => "image/png",
+            _ => {
+                r#"multipart/related; type="application/dicom"; transfer-syntax=1.2.840.10008.1.2.1"#
+            }
+        };
+        let url = format!("{}{resource}", path(instance));
+        let reply = app.get(&url, accept).await;
+        assert_eq!(
+            reply.status,
+            StatusCode::NOT_ACCEPTABLE,
+            "{} {resource}: {:?}",
+            instance.transfer_syntax,
+            reply.body
+        );
+    }
+}
+
 #[tokio::test]
 async fn big_endian() {
     let values: Vec<u16> = (0..PIXELS as u16).map(|i| i * 1000 + 1).collect();

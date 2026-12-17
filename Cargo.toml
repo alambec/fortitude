@@ -37,12 +37,15 @@ dicom-parser = "0.10.1"
 dicom-pixeldata = { version = "0.10.1", default-features = false, features = ["charls", "image", "native", "openjp2", "rayon"] }
 dicom-transfer-syntax-registry = "0.10.1"
 dicom-ul = { version = "0.10.1", features = ["async"] }
+flate2 = "1.1.11"
 form_urlencoded = "1.2.2"
 figment = { version = "0.10.19", features = ["toml", "env"] }
 futures = "0.3.34"
 hdrhistogram = "7.6.0"
 humantime = "2.3.0"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
+# JPEG decoder of dicom-pixeldata, to read frame headers as it does.
+jpeg-decoder = { version = "0.3.2", default-features = false }
 jpeg-encoder = { version = "0.7.1", features = ["simd"] }
 memchr = "2.8.3"
 metrics = "0.24.6"

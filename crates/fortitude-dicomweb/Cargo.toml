@@ -29,6 +29,7 @@ uuid.workspace = true
 [dev-dependencies]
 charls.workspace = true
 dicom-object.workspace = true
+flate2.workspace = true
 image.workspace = true
 fortitude-testkit.workspace = true
 serde_json.workspace = true

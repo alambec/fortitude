@@ -162,6 +162,8 @@ CharLS for JPEG-LS, and Fortitude's own decoder for 12-bit JPEG Extended:
 | Video (MPEG-2, MPEG-4, HEVC), JPEG XL | not supported |
 
 Pixel data that cannot be decoded is still stored and served as is (`transfer-syntax=*`).
+This includes compressed frames larger than Rows, Columns and Samples per Pixel say, or of more
+than 2^28 samples.
 Transcoding targets are the uncompressed transfer syntaxes; compressed targets are attempted with the encoders of
 dicom-rs (JPEG Baseline), and answer `406` when no encoder is available.
 

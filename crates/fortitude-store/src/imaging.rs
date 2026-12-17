@@ -27,6 +27,7 @@ use image::imageops::FilterType;
 
 use crate::Store;
 use crate::convert::{self, Palette, SampleFormat};
+use crate::frame_size;
 use crate::index::IndexError;
 use crate::ingest::resolve_unknown_vrs;
 use crate::jpeg;
@@ -367,6 +368,7 @@ fn render(
     if is_jpeg_12_bit(obj) {
         return render(&jpeg_frame_natively(obj, frame)?, 0, options);
     }
+    frame_size::check(obj).map_err(ImagingError::Unsupported)?;
     let format = SampleFormat::of(obj);
     let photometric = obj
         .element_opt(tags::PHOTOMETRIC_INTERPRETATION)
@@ -486,6 +488,7 @@ fn decode_frame(obj: &DefaultDicomObject, frame: u32) -> Result<Vec<u8>, Imaging
     if is_jpeg_12_bit(obj) {
         return decode_frame(&jpeg_frame_natively(obj, frame)?, 0);
     }
+    frame_size::check(obj).map_err(ImagingError::Unsupported)?;
     let format = SampleFormat::of(obj);
     let ts = obj.meta().transfer_syntax();
     let int = |tag| {
@@ -573,6 +576,7 @@ fn transcode(
             .collect::<Result<Vec<_>, _>>()?;
         make_native(&mut obj, pixels);
     }
+    frame_size::check_all(&obj).map_err(ImagingError::Unsupported)?;
     obj.transcode(ts).map_err(unsupported)?;
     let mut out = Vec::new();
     obj.write_all(&mut out).map_err(unsupported)?;
