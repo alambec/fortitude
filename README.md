@@ -53,7 +53,7 @@ dcmsend -aec FORTITUDE localhost 104 image.dcm                    # store a file
 curl -u admin:change-me http://localhost:8080/dicom-web/studies   # list the studies
 ```
 
-The image is built for x86_64. Its tags follow the releases: `0.2.0`, `0.2` and `latest`.
+The image is built for x86_64. Its tags follow the releases: `0.2.1`, `0.2` and `latest`.
 
 ## Configuration
 
